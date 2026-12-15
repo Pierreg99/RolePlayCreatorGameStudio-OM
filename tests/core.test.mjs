@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {fail,integer,str,validate,sample,start,move,interact,attack,editTile,parseProject} from '../src/core.mjs';
+test("sample schema",()=>assert.equal((()=>validate(sample()).events.length===3)(),true));
+test("bounds reject",()=>assert.equal((()=>{const p=sample();p.width=999;try{validate(p);return false}catch{return true}})(),true));
+test("blocked movement",()=>assert.equal((()=>{const s=start(sample());s.x=1;return !move(s,-1,0)&&s.turn===0})(),true));
+test("cardinal movement",()=>assert.equal((()=>{const s=start(sample());return !move(s,1,1)&&move(s,1,0)&&s.x===3&&s.turn===1})(),true));
+test("quest once",()=>assert.equal((()=>{const s=start(sample());s.x=4;return interact(s)&&!interact(s)&&s.quests.length===1})(),true));
+test("battle victory",()=>assert.equal((()=>{const s=start(sample());s.x=6;return interact(s)&&!move(s,1,0)&&attack(s)&&attack(s)&&s.hp===27&&s.battle===null&&s.done.includes("guardian")})(),true));
+test("reward once",()=>assert.equal((()=>{const s=start(sample());s.x=9;return interact(s)&&!interact(s)&&s.inventory.join()==="crystal"})(),true));
+test("editor protects spawn",()=>assert.equal((()=>{const p=sample();try{editTile(p,2,4,"wall");return false}catch{return p.tiles[50]==="path"}})(),true));
+test("editor immutability",()=>assert.equal((()=>{const p=sample();return editTile(p,3,3,"water").tiles[39]==="water"&&p.tiles[39]==="grass"})(),true));
+test("invalid event reference",()=>assert.equal((()=>{const p=sample();p.events[2].item="absent";try{validate(p);return false}catch{return true}})(),true));
+test("reject executable event kind",()=>assert.equal((()=>{const p=sample();p.events[0].kind="eval";try{validate(p);return false}catch{return true}})(),true));
+test("roundtrip",()=>assert.equal((()=>JSON.stringify(parseProject(JSON.stringify(sample())))===JSON.stringify(sample()))(),true));
+test("deterministic replay",()=>assert.equal((()=>{const a=start(sample()),b=start(sample());for(const s of [a,b]){move(s,1,0);move(s,1,0);interact(s)}return JSON.stringify(a)===JSON.stringify(b)})(),true));
+test("runtime snapshot isolation",()=>assert.equal((()=>{const p=sample(),s=start(p);p.hero.name="changed";return s.project.hero.name==="Ari"})(),true));
+test("import limit",()=>assert.equal((()=>{try{parseProject(" ".repeat(1000001));return false}catch{return true}})(),true));
